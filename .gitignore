@@ -2,8 +2,6 @@
 venv/
 env/
 ENV/
-/cooladmin/
-/models/
 
 __pycache__/
 *.py[cod]
