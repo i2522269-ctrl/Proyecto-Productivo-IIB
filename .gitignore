@@ -34,3 +34,6 @@ desktop.ini
 *.log
 tmp/
 temp/
+
+.opencode/
+AGENTS.md
