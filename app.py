@@ -80,7 +80,7 @@ def render_explorador(esquema, objetos, prefijo):
         mostrar_tabla(df, total, f"{esquema}_{tabla}")
     except RuntimeError as error:
         st.warning(str(error))
-        st.info("Configura SUPABASE_DB_URL en el archivo .env local.")
+        st.info("Configura SUPABASE_DB_URL en .env local o en Secrets de Streamlit Cloud.")
     except ValueError as error:
         st.error(str(error))
     except Exception as error:
@@ -137,7 +137,7 @@ with tabs[0]:
         mostrar_tabla(df, total, f"bronze_{tabla}")
     except RuntimeError as error:
         st.warning(str(error))
-        st.info("Configura SUPABASE_DB_URL en el archivo .env local.")
+        st.info("Configura SUPABASE_DB_URL en .env local o en Secrets de Streamlit Cloud.")
     except Exception as error:
         st.error(f"No se pudo consultar Bronze: {type(error).__name__}")
 
@@ -190,6 +190,6 @@ with tabs[3]:
             )
     except RuntimeError as error:
         st.warning(str(error))
-        st.info("Configura SUPABASE_DB_URL en el archivo .env local.")
+        st.info("Configura SUPABASE_DB_URL en .env local o en Secrets de Streamlit Cloud.")
     except Exception as error:
         st.error(f"No se pudo calcular el riesgo: {type(error).__name__}")

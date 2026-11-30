@@ -6,7 +6,16 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BASE_DIR / ".env")
 
-DB_URL = os.getenv("SUPABASE_DB_URL")
+
+def _obtener_secreto(clave):
+    try:
+        import streamlit as st
+        return st.secrets.get(clave)
+    except Exception:
+        return None
+
+
+DB_URL = os.getenv("SUPABASE_DB_URL") or _obtener_secreto("SUPABASE_DB_URL")
 APP_TITLE = "SIPREM Medallion"
 LIMITE_REGISTROS = 500
 BRONZE_TABLES = {
