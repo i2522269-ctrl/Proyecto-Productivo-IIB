@@ -37,3 +37,4 @@ temp/
 
 .opencode/
 AGENTS.md
+data/dataset_prediccion_siprem_26vars.csv
