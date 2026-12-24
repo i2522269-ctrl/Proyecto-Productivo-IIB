@@ -33,6 +33,7 @@ GOLD_VIEWS = {
     "vw_dim_lote_resumen": "Resumen de lotes",
     "vw_siprem_ampliado_v2": "Dataset ampliado v2",
     "vw_siprem_26vars": "Dataset de 26 variables",
+    "vw_siprem_entrenamiento": "Dataset de entrenamiento",
 }
 OBJETOS_PERMITIDOS = {
     "bronze": BRONZE_TABLES,
@@ -50,9 +51,10 @@ ORDEN_POR = {
     "gold.vw_dim_lote_resumen": "id_lote",
     "gold.vw_siprem_ampliado_v2": "fecha DESC, id_lote",
     "gold.vw_siprem_26vars": "fecha DESC, id_lote",
+    "gold.vw_siprem_entrenamiento": "fecha DESC, id_lote",
 }
 FEATURE_VIEW = "vw_siprem_ampliado_v2"
 ARCHIVOS = (
     ("dim_lote_siprem.csv", "dim_lote_raw"),
-    ("dataset_prediccion_siprem_ampliado_v2.csv", "monitoreo_semanal_raw"),
+    ("dataset_prediccion_siprem_enriquecido.csv", "monitoreo_semanal_raw"),
 )

@@ -16,6 +16,10 @@ st.set_page_config(page_title=APP_TITLE, page_icon="S", layout="wide")
 apply_style()
 page_header()
 
+if st.button("Actualizar datos", key="refrescar_datos"):
+    st.cache_data.clear()
+    st.rerun()
+
 tabs = st.tabs(["Bronze", "Silver", "Gold", "Predicciones"])
 
 
@@ -152,7 +156,7 @@ with tabs[2]:
 with tabs[3]:
     section_title(
         "Predicciones",
-        "Índice de riesgo heurístico calculado sobre las variables de Gold.",
+        "Índice de riesgo heurístico y objetivo real de riesgo alto a 4 semanas.",
     )
     try:
         total = obtener_total("gold", FEATURE_VIEW)
@@ -163,10 +167,17 @@ with tabs[3]:
             st.info("No hay registros para este filtro.")
         else:
             df = calcular_riesgo(df)
-            col1, col2, col3 = st.columns(3)
+            col1, col2, col3, col4 = st.columns(4)
             col1.metric("Riesgo promedio", f"{df['indice_riesgo'].mean():.1f}")
             col2.metric("Casos en riesgo alto", int((df["nivel_riesgo"] == "Alto").sum()))
             col3.metric("Riesgo máximo", f"{df['indice_riesgo'].max():.1f}")
+            if "target_riesgo_alto_4sem" in df.columns:
+                objetivo = pd.to_numeric(df["target_riesgo_alto_4sem"], errors="coerce")
+                etiquetados = int(objetivo.notna().sum())
+                positivos = int((objetivo == 1).sum())
+                col4.metric("Objetivo real 4s", f"{positivos}/{etiquetados}" if etiquetados else "N/D")
+            else:
+                col4.metric("Objetivo real 4s", "N/D")
             columnas = [
                 "id_lote",
                 "fecha",
@@ -177,7 +188,12 @@ with tabs[3]:
                 "humedad_relativa_pct",
                 "indice_riesgo",
                 "nivel_riesgo",
+                "muertes_semana",
+                "animales_graves_semana",
+                "episodio_riesgo_alto_sem",
+                "target_riesgo_alto_4sem",
             ]
+            columnas = [columna for columna in columnas if columna in df.columns]
             st.dataframe(df[columnas], width="stretch", hide_index=True)
             top = df.head(10).copy()
             top["lote_fecha"] = top["id_lote"].astype(str) + " " + top["fecha"].astype(str)

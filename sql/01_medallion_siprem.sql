@@ -60,9 +60,19 @@ CREATE TABLE IF NOT EXISTS bronze.monitoreo_semanal_raw (
     delta_pastura_vs_mm4s TEXT,
     deficit_cc TEXT,
     lag1_casos_totales TEXT,
+    muertes_semana TEXT,
+    animales_graves_semana TEXT,
+    episodio_riesgo_alto_sem TEXT,
+    target_riesgo_alto_4sem TEXT,
     _source_file TEXT NOT NULL,
     _ingested_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE bronze.monitoreo_semanal_raw
+    ADD COLUMN IF NOT EXISTS muertes_semana TEXT,
+    ADD COLUMN IF NOT EXISTS animales_graves_semana TEXT,
+    ADD COLUMN IF NOT EXISTS episodio_riesgo_alto_sem TEXT,
+    ADD COLUMN IF NOT EXISTS target_riesgo_alto_4sem TEXT;
 
 CREATE OR REPLACE FUNCTION silver._txt(value TEXT)
 RETURNS TEXT AS $$
@@ -87,6 +97,14 @@ $$ LANGUAGE sql IMMUTABLE;
 CREATE OR REPLACE FUNCTION silver._bool(value TEXT)
 RETURNS BOOLEAN AS $$
 SELECT coalesce(silver._int(value), 0) = 1;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION silver._bool_nullable(value TEXT)
+RETURNS BOOLEAN AS $$
+SELECT CASE
+    WHEN NULLIF(NULLIF(lower(btrim(value)), ''), 'nan') IS NULL THEN NULL
+    ELSE coalesce(silver._num(value), 0) = 1
+END;
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE TABLE IF NOT EXISTS silver.cat_distrito (
@@ -137,10 +155,20 @@ CREATE TABLE IF NOT EXISTS silver.fact_monitoreo_semanal (
     condicion_corporal_prom NUMERIC(3,2) NOT NULL CHECK (condicion_corporal_prom BETWEEN 1.00 AND 5.00),
     precio_leche_local_s_kg NUMERIC(5,2) NOT NULL CHECK (precio_leche_local_s_kg >= 0),
     actividad_sensor_indice NUMERIC(5,2) NULL,
+    muertes_semana SMALLINT NOT NULL DEFAULT 0 CHECK (muertes_semana >= 0),
+    animales_graves_semana SMALLINT NOT NULL DEFAULT 0 CHECK (animales_graves_semana >= 0),
+    episodio_riesgo_alto_sem BOOLEAN NOT NULL DEFAULT FALSE,
+    target_riesgo_alto_4sem BOOLEAN NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (id_lote, fecha),
     CONSTRAINT chk_rango_termico CHECK (temperatura_min_c <= temperatura_media_c AND temperatura_media_c <= temperatura_max_c)
 );
+
+ALTER TABLE silver.fact_monitoreo_semanal
+    ADD COLUMN IF NOT EXISTS muertes_semana SMALLINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS animales_graves_semana SMALLINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS episodio_riesgo_alto_sem BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS target_riesgo_alto_4sem BOOLEAN NULL;
 
 CREATE INDEX IF NOT EXISTS idx_silver_fact_fecha ON silver.fact_monitoreo_semanal(fecha);
 
@@ -223,6 +251,10 @@ BEGIN
         condicion_corporal_prom,
         precio_leche_local_s_kg,
         actividad_sensor_indice,
+        muertes_semana,
+        animales_graves_semana,
+        episodio_riesgo_alto_sem,
+        target_riesgo_alto_4sem,
         updated_at
     )
     SELECT DISTINCT ON (silver._txt(f.id_lote), silver._date(f.fecha))
@@ -247,6 +279,10 @@ BEGIN
         silver._num(f.condicion_corporal_prom),
         silver._num(f.precio_leche_local_s_kg),
         CASE WHEN l.lote_sensorizado THEN silver._num(f.actividad_sensor_indice) ELSE NULL END,
+        coalesce(silver._int(f.muertes_semana), 0),
+        coalesce(silver._int(f.animales_graves_semana), 0),
+        silver._bool(f.episodio_riesgo_alto_sem),
+        silver._bool_nullable(f.target_riesgo_alto_4sem),
         now()
     FROM bronze.monitoreo_semanal_raw f
     JOIN silver.dim_lote l ON l.id_lote = silver._txt(f.id_lote)
@@ -289,6 +325,10 @@ BEGIN
         condicion_corporal_prom = excluded.condicion_corporal_prom,
         precio_leche_local_s_kg = excluded.precio_leche_local_s_kg,
         actividad_sensor_indice = excluded.actividad_sensor_indice,
+        muertes_semana = excluded.muertes_semana,
+        animales_graves_semana = excluded.animales_graves_semana,
+        episodio_riesgo_alto_sem = excluded.episodio_riesgo_alto_sem,
+        target_riesgo_alto_4sem = excluded.target_riesgo_alto_4sem,
         updated_at = now();
 END;
 $$ LANGUAGE plpgsql;
@@ -344,6 +384,10 @@ WITH base_calculada AS (
         f.condicion_corporal_prom,
         f.precio_leche_local_s_kg,
         f.actividad_sensor_indice,
+        f.muertes_semana,
+        f.animales_graves_semana,
+        f.episodio_riesgo_alto_sem::INT AS episodio_riesgo_alto_sem,
+        f.target_riesgo_alto_4sem::INT AS target_riesgo_alto_4sem,
         ROUND(AVG(f.temperatura_media_c) OVER (
             PARTITION BY f.id_lote ORDER BY f.fecha ROWS BETWEEN 3 PRECEDING AND CURRENT ROW
         ), 2) AS media_movil_4s_temperatura,
@@ -396,7 +440,11 @@ SELECT
     ROUND((condicion_corporal_prom - media_movil_4s_condicion_corporal)::numeric, 2) AS delta_cc_vs_mm4s,
     ROUND((condicion_pastura_indice - media_movil_4s_pastura)::numeric, 2) AS delta_pastura_vs_mm4s,
     GREATEST(0::numeric, ROUND((3.0 - condicion_corporal_prom)::numeric, 2)) AS deficit_cc,
-    LAG(casos_totales, 1) OVER (PARTITION BY id_lote ORDER BY fecha) AS lag1_casos_totales
+    LAG(casos_totales, 1) OVER (PARTITION BY id_lote ORDER BY fecha) AS lag1_casos_totales,
+    muertes_semana,
+    animales_graves_semana,
+    episodio_riesgo_alto_sem,
+    target_riesgo_alto_4sem
 FROM base_calculada;
 
 CREATE OR REPLACE VIEW gold.vw_siprem_26vars AS
@@ -430,6 +478,11 @@ SELECT
     semana_sin,
     semana_cos
 FROM gold.vw_siprem_ampliado_v2;
+
+CREATE OR REPLACE VIEW gold.vw_siprem_entrenamiento AS
+SELECT *
+FROM gold.vw_siprem_ampliado_v2
+WHERE target_riesgo_alto_4sem IS NOT NULL;
 
 GRANT ALL ON ALL TABLES IN SCHEMA bronze, silver, gold TO service_role;
 GRANT SELECT ON ALL TABLES IN SCHEMA silver, gold TO anon, authenticated;
